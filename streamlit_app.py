@@ -2,6 +2,7 @@
 
 from base64 import b64decode
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from math import ceil
 from os import getenv
@@ -13,6 +14,8 @@ import json
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import streamlit as st
+
+from roi_model import BASE, LATE_OPERATIONS, SCENARIOS, estimate, summarize_late_stage
 
 
 TZ = timezone(timedelta(hours=3))
@@ -380,6 +383,137 @@ def render_journal(current, queue, sample):
         st.write(NEXT_STEPS.get(job["cause"], NEXT_STEPS["unknown"]))
 
 
+def render_economics():
+    st.subheader("Экономика автоматизации отбора")
+    st.caption("Учебный прогноз при одинаковом потоке AS-IS и TO-BE. Двенадцать месяцев расчёта предполагают регулярный подбор по нескольким последовательным вакансиям.")
+    templates = dict(SCENARIOS)
+    presets = list(templates)
+    scenario = st.radio("Сценарий", presets, horizontal=True)
+    selected = templates[scenario]
+    with st.expander("Изменить допущения"):
+        volume, exceptions, contract = st.columns(3)
+        monthly_cards = volume.number_input("Новых карточек / мес.", min_value=1, max_value=10000,
+                                            value=selected.monthly_cards, step=10, key=f"economics-volume-{scenario}")
+        exception_rate = exceptions.slider("Исключения, %", 0, 100, round(100 * selected.exception_rate),
+                                            key=f"economics-exceptions-{scenario}") / 100
+        cancellable_hours = contract.number_input("Оплачиваемые часы подряда к отмене / мес.", min_value=0.0,
+                                                  value=float(selected.cancellable_hours), step=1.0, key=f"economics-contract-{scenario}",
+                                                  help="Укажите часы, за которые команда действительно перестанет платить. Параметр влияет на денежный эффект, а трудозатраты рассчитываются по операциям.")
+        coord, expert, supplier = st.columns(3)
+        coordinator_rate = coord.number_input("Оценка часа координатора, ₽", min_value=0, value=selected.coordinator_rate, step=100)
+        expert_rate = expert.number_input("Оценка часа эксперта, ₽", min_value=0, value=selected.expert_rate, step=100)
+        contractor_rate = supplier.number_input("Ставка подрядчика, ₽/ч", min_value=0, value=selected.contractor_rate, step=100)
+        fixed, marginal, startup = st.columns(3)
+        monthly_fixed = fixed.number_input("Постоянные расходы, ₽/мес.", min_value=0, value=selected.monthly_fixed, step=500)
+        per_card_cost = marginal.number_input("Расходы на карточку, ₽", min_value=0, value=selected.per_card_cost, step=10)
+        startup_cost = startup.number_input("Разовый запуск, ₽", min_value=0, value=selected.startup_cost, step=1000)
+    params = replace(BASE, monthly_cards=monthly_cards, exception_rate=exception_rate,
+                     coordinator_rate=coordinator_rate, expert_rate=expert_rate, cancellable_hours=cancellable_hours,
+                     contractor_rate=contractor_rate, monthly_fixed=monthly_fixed, per_card_cost=per_card_cost,
+                     startup_cost=startup_cost)
+    result = estimate(params)
+    cols = st.columns(4)
+    with cols[0]:
+        metric("Высвобождается в месяц", result["released_hours"], unit=" ч")
+    with cols[1]:
+        metric("Чистый денежный эффект / мес.", result["net"], unit=" ₽")
+    with cols[2]:
+        metric("Денежный ROI за 12 месяцев", result["roi"], unit="%")
+    with cols[3]:
+        metric("Срок окупаемости", result["payback"], unit=" мес.",
+               help_text="Окупаемость возможна при положительном чистом денежном эффекте в месяц.")
+    st.caption(f"Пять операций · {number(result['before_hours'])} → {number(result['after_hours'])} ч/мес. "
+               f"Высвобождается {number(result['coordinator_hours'])} ч координатора и "
+               f"{number(result['expert_hours'])} ч эксперта. Всего {number(result['capacity_value'])} ₽/мес. в оценке рабочего времени.")
+    st.caption(f"В денежный эффект входят {number(result['contract_cut'])} ч/мес. отменяемого подряда. "
+               f"Оценка оставшегося рабочего времени — {number(result['remaining_capacity_value'])} ₽/мес.")
+
+    left, right = st.columns(2)
+    with left:
+        names = ["Регистрация и дубли", "Скрининг", "Комплект и передача", "Техревью", "Закрытие"]
+        labor = go.Figure()
+        for label, field, color in (("AS-IS", "before_hours", "#9cacc3"), ("TO-BE", "after_hours", TEAL)):
+            values = [item[field] for item in result["labor"]]
+            labor.add_bar(y=names, x=values, name=label, orientation="h", marker_color=color,
+                          text=[number(value) for value in values], textposition="outside", cliponaxis=False,
+                          hovertemplate="%{y}<br>%{x:.1f} ч/мес.<extra>%{fullData.name}</extra>")
+        labor.update_layout(barmode="group")
+        labor.update_yaxes(autorange="reversed")
+        labor.update_xaxes(title="Человеко-часы / мес.", rangemode="tozero")
+        show_chart("Ручная нагрузка по этапам", style(labor, 345, legend=True, right=45), "roi-load")
+    with right:
+        months = list(range(13))
+        cash = go.Figure(go.Scatter(x=months, y=[month * result["net"] - params.startup_cost for month in months],
+                                    mode="lines+markers", marker_color=TEAL if result["net"] > 0 else ORANGE,
+                                    line_width=3, hovertemplate="Месяц %{x}<br>%{y:,.0f} ₽<extra></extra>"))
+        cash.add_hline(y=0, line_dash="dash", line_color=GRAY)
+        cash.update_xaxes(title="Месяц после запуска", range=[0, 12], dtick=2)
+        cash.update_yaxes(title="Накопленный денежный эффект, ₽")
+        show_chart("Окупаемость за 12 месяцев", style(cash, 345), "roi-cash")
+
+    costs = st.columns(4)
+    costs[0].write(f"**Сокращаемый подряд**\n\n{number(result['gross'])} ₽/мес.")
+    costs[1].write(f"**Эксплуатация**\n\n{number(result['operating'])} ₽/мес.")
+    costs[2].write(f"**Чистый эффект за 12 мес.**\n\n{number(result['net_year'])} ₽")
+    costs[3].write(f"**Изменяемые расходы на карточку**\n\n"
+                   f"{number(result['cash_before_card'])} → {number(result['cash_after_card'])} ₽")
+    with st.expander("Расчёт по операциям"):
+        st.dataframe([
+            {
+                "Операция": row["operation"].name, "Роль": row["operation"].role,
+                "Объём / мес.": round(row["volume"], 2), "AS-IS, мин": row["operation"].before_minutes,
+                "TO-BE типовой, мин": row["operation"].typical_minutes,
+                "TO-BE исключение, мин": row["operation"].exception_minutes,
+                "Экономия, ч/мес.": round(row["hours_saved"], 2),
+            }
+            for row in result["labor"]
+        ], hide_index=True, use_container_width=True)
+    with st.expander("Проверка в пилоте"):
+        st.markdown(
+            "- Активное рабочее время фиксируем по операциям отдельно от календарного ожидания.\n"
+            "- Для черновиков скрининга и ревью измеряем долю валидных результатов за 15 минут. Учебная цель ≥ 90%.\n"
+            "- Отдельно сверяем долю черновиков с существенной правкой, цель ≤ 10%, и долю решений с человеческим подтверждением, цель 100%.\n"
+            "- В денежный расчёт подставляем фактические расходы на сервисы и сокращённые оплачиваемые часы по договору подрядчика."
+        )
+
+    st.subheader("Тестовый замер поздних этапов")
+    timing_sheet = Path(__file__).with_name("late-stage-timing.html")
+    if timing_sheet.is_file():
+        st.download_button("Скачать лист хронометража", timing_sheet.read_bytes(),
+                           file_name=timing_sheet.name, mime="text/html")
+    uploaded = st.file_uploader("Загрузить результат хронометража JSON", type="json", key="late-stage-import")
+    if uploaded is None:
+        st.caption("Хронометраж добавляет вопросы и протокол интервью, решение руководителя, согласование и обработку оффера. Используйте автономный лист из комплекта.")
+        return
+    try:
+        measured = summarize_late_stage(json.loads(uploaded.getvalue()))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        st.error("Не удалось прочитать результат. Загрузите JSON из листа хронометража с четырьмя заполненными парами.")
+        return
+    st.caption("Один пробный маршрут, n = 1. Данные служат для оценки нагрузки. Денежный ROI определяется подтверждёнными платежами.")
+    st.dataframe([
+        {"Операция": label, "Роль": role, "AS-IS, мин": measured["rows"][key][0],
+         "TO-BE, мин": measured["rows"][key][1], "Раз в месяц": measured["rows"][key][2]}
+        for key, (label, role) in LATE_OPERATIONS.items()
+    ], hide_index=True, use_container_width=True)
+    call_kind = "замер звонка" if measured["duration_source"] == "observed" else "плановый слот n8n"
+    st.write(f"**Тестовый маршрут:** {number(measured['per_route_before'])} → "
+             f"{number(measured['per_route_after'])} чел.-мин. "
+             f"Из них {number(measured['live'])} чел.-мин. на само интервью ({call_kind}).")
+    before, after = measured["monthly_before"], measured["monthly_after"]
+    if before is not None:
+        st.write(f"**Поздние этапы за месяц:** {number(before)} → {number(after)} чел.-ч. "
+                 f"Разница {number(before-after)} чел.-ч.")
+        if measured["monthly_intakes"] == params.monthly_cards:
+            before += result["before_hours"]
+            after += result["after_hours"]
+            st.write(f"**Сумма пяти операций модели и четырёх операций прогона:** "
+                     f"{number(before)} → {number(after)} чел.-ч/мес. "
+                     f"Разница {number(before-after)} чел.-ч/мес.")
+        else:
+            st.caption("Для сложения двух блоков укажите один и тот же месячный поток в листе хронометража и в модели.")
+
+
 def main():
     st.set_page_config(page_title="Отбор в AI-команду · Метрики", page_icon="📊", layout="wide")
     st.markdown("""<style>
@@ -443,7 +577,7 @@ def main():
     )):
         with col:
             metric(*spec)
-    overview, quality, ai = st.tabs(["Поток и воронка", "Скорость и исходы", "Сбои ИИ"])
+    overview, quality, ai, economy = st.tabs(["Поток и воронка", "Скорость и исходы", "Сбои ИИ", "Экономика и ROI"])
     with overview:
         left, right = st.columns([1.13, 1])
         with left:
@@ -489,6 +623,8 @@ def main():
             st.write(" · ".join(f"{lookup(SKILLS, sk)}, {lookup(REASONS, cause).lower()} — {n} сб."
                                for (sk, cause), n in repeated))
         render_journal(finished, queue, "AI-070" if data is DEMO else None)
+    with economy:
+        render_economics()
     with st.expander("Правила расчёта"):
         st.markdown(
             "- Отбор привязан к дате регистрации карточки, воронка и исходы — к состоянию на дату снимка.\n"

@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Хронометраж поздних этапов отбора</title>
+<style>
+:root{color-scheme:light;--ink:#193049;--muted:#4a6175;--edge:#d8e4ec;--blue:#245883;--teal:#126b61;--paper:#fff;--base:#eef4f7}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);color:var(--ink);font:16px/1.45 "Segoe UI",Arial,sans-serif}
+header{background:#163c52;color:white;padding:29px 0}
+main,.wrap{width:min(100% - 32px,1000px);margin:auto}
+main{padding:20px 0 40px}h1,h2,h3,p{margin:0}h1{font-size:clamp(27px,5vw,43px);line-height:1.1;letter-spacing:-.025em}h2{font-size:21px}h3{font-size:17px}
+header p{margin-top:8px;color:#dfebf0}p+p{margin-top:8px}.panel{background:var(--paper);padding:17px;border:1px solid var(--edge);border-radius:10px;margin-bottom:12px}.panel>p{margin-top:7px}
+details{margin-top:8px}summary,button{cursor:pointer}summary{font-weight:650}details p{margin-top:8px;padding-left:8px}.stage{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}
+.stage section{border:1px solid var(--edge);border-radius:7px;padding:11px;min-width:0}.stage section p{margin-top:5px;margin-bottom:9px}
+.muted{color:var(--muted);font-size:.875rem}.role{color:var(--muted);font-size:.875rem;font-weight:560}
+.control{display:flex;align-items:end;flex-wrap:wrap;gap:8px;margin-top:9px}
+label{display:grid;gap:3px;font-size:.875rem;font-weight:650}input,button{font:inherit;padding:7px 9px;border-radius:6px}
+input{width:112px;border:1px solid #a6bdca;color:var(--ink)}button{border:1px solid var(--blue);color:var(--blue);background:#fff;font-size:.875rem;font-weight:650}
+button.primary{background:var(--teal);border-color:var(--teal);color:white}button:disabled{opacity:.5;cursor:default}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #4b86b9;outline-offset:2px}button:hover:enabled{filter:brightness(.93)}
+.elapsed{font-variant-numeric:tabular-nums;color:var(--teal);font-weight:700;min-width:50px}
+.row{display:flex;gap:15px;align-items:end;flex-wrap:wrap}.result{background:#e5f0f5;border-left:3px solid #276384;padding:10px 13px;margin-top:11px}.table-wrap{overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:.9rem;margin-top:10px;min-width:430px}th,td{text-align:left;padding:7px 5px;border-bottom:1px solid var(--edge)}th:not(:first-child),td:not(:first-child){text-align:right}
+[hidden]{display:none!important}@media(max-width:650px){.stage{grid-template-columns:1fr}.panel{padding:13px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Хронометраж поздних этапов отбора</h1><p>Тестовая карточка на синтетических данных. Результат пилотного прогона.</p></div></header>
+<main>
+<section class="panel">
+  <h2>Учебная карточка TEST-01</h2>
+  <p>В демо работают независимые чаты и потоковый ответ. При переключении с чата A на B во время стриминга один фрагмент иногда попадает в B. Повторная попытка не создаёт дубль. В коде доступен идентификатор запроса. Кандидат описал ручную проверку, автоматического теста для переключения нет.</p>
+  <p>Для учебного решения обязательна изоляция чатов. Остальные критерии подтверждены. Предварительные условия оффера на случай, если обязательный критерий подтверждён — 100 000 ₽ в месяц, удалённо, 20 часов в неделю, старт через 14 дней, срок ответа 3 рабочих дня. Все условия вымышлены.</p>
+  <details><summary>Правила прогона</summary>
+    <p>Для каждой операции сначала выполните задание AS-IS с исходными фактами, затем TO-BE с черновиком. В каждом режиме подготовьте сопоставимый результат. Засекайте активное время, ставьте на паузу на перерывах. Можно ввести уже измеренные минуты. При повторе пары измените очередность режимов или возьмите сопоставимую карточку, чтобы снизить эффект знакомства с кейсом.</p>
+    <p>Для протокола используйте фиксированную реплику учебного кандидата: «После переключения понял, что сверяю активный чат, а не чат запроса. Привязал обработчик к исходному chatId. Повторил сценарий вручную, отдельный автоматический тест пока не добавил».</p>
+  </details>
+</section>
+<div id="operations"></div>
+<section class="panel">
+  <h2>Длительность самого интервью</h2>
+  <p>В коде ядра n8n для календарного события задано 60 минут. Введите фактическую длительность пробного звонка, если он состоялся. Пока она пуста, для одной проведённой встречи используется плановый слот, одинаковый в обоих режимах.</p>
+  <div class="control"><label>Факт звонка на одного эксперта, мин<input id="live-minutes" type="number" min="0" step="0.01" placeholder="60 (план)"></label>
+  <label>Экспертов на встрече<input id="live-experts" type="number" min="1" step="1" value="1"></label></div>
+</section>
+<section class="panel" aria-labelledby="total-title">
+  <h2 id="total-title">Результат замера</h2>
+  <p>Для расчёта на один тестовый маршрут заполните минуты по четырём операциям в обоих режимах. Для пересчёта на месяц добавьте объём каждой операции. Укажите ноль, когда операции в конкретном месяце отсутствуют.</p>
+  <div class="control"><label>Новых карточек в этом месяце<input id="monthly-intakes" type="number" min="1" step="1" placeholder="По желанию"></label></div>
+  <div id="results" class="result" aria-live="polite"></div>
+  <div class="control"><button id="save" class="primary" type="button" disabled>Скачать результат JSON</button><button id="copy" type="button" disabled>Показать текст для чата</button></div>
+  <pre id="report" hidden style="white-space:pre-wrap;font:inherit;margin-bottom:0"></pre>
+</section>
+</main>
+<script>
+'use strict';
+const OPERATIONS = [
+  {key:'interview_prep', title:'10–11 · Вопросы к интервью и оформление протокола', role:'Техэксперт',
+    task:'Составьте три проверочных вопроса об изоляции чатов. По фиксированной реплике запишите наблюдение, статус доказательства и одно уточнение.',
+    draft:'Черновик. Как обработчик привязан к исходному chatId? Как повторить сценарий A → B во время стриминга? Чем подтвердить, что повтор не создаёт дубль? В протоколе отметьте ручную проверку как заявление кандидата и запросите автоматическое подтверждение.'},
+  {key:'decision', title:'13 · Финальное решение и фиксация основания', role:'Руководитель',
+    task:'Сверьте обязательный критерий с доказательствами. Запишите решение по карточке и условие, при котором к нему можно вернуться.',
+    draft:'Сводка. Воспроизводился перенос фрагмента из A в B. Исправление описано, но требуется проверяемое подтверждение. Возможное действие — адресное уточнение по изоляции. Зафиксируйте собственное решение и критерий повторной проверки.'},
+  {key:'offer_approval', title:'14 · Проверка и согласование условий оффера', role:'Руководитель',
+    task:'Для отдельной ветки, где изоляция подтверждена, сверьте сумму, формат, загрузку, старт и срок ответа. Зафиксируйте согласованную версию и условие выпуска.',
+    draft:'Карточка согласования v1. 100 000 ₽/мес., удалённо, 20 ч в неделю, старт через 14 дней, ответ за 3 рабочих дня. Проверьте все поля и подтвердите выпуск при действующем решении и свободном слоте.'},
+  {key:'offer_followup', title:'14–15 · Подготовка письма и фиксация ответа', role:'Координатор',
+    task:'По утверждённой версии напишите короткий учебный оффер и отметку о принятии этой версии. Ответ тестового кандидата: «Подтверждаю условия v1 и принимаю предложение».',
+    draft:'Шаблон. «Подтверждаем согласованные условия v1: 100 000 ₽/мес., удалённо, 20 ч/нед., старт через 14 дней. Просим ответить в течение 3 рабочих дней». Черновик записи: ответ по v1 условие не меняет. Проверьте версию, срок и безусловность принятия и сохраните отметку.'}
+];
+const $=id=>document.getElementById(id);
+const STORE='ai-team-timing-v1';
+const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
+const entries={};
+let running=null;
+const getNum=id=>{const el=$(id);return el.value===''||!el.validity.valid?null:el.valueAsNumber;};
+let saved={};
+try { saved=JSON.parse(localStorage.getItem(STORE)||'{}'); } catch {}
+const modes=[['asis','AS-IS · Вручную'],['tobe','TO-BE · С черновиком']];
+for(const op of OPERATIONS){
+  const el=document.createElement('section');
+  el.className='panel';
+  el.innerHTML='<h2>'+op.title+'</h2><p class="role">'+op.role+'</p><p>'+op.task+'</p>'+
+    '<div class="stage">'+modes.map(([key,label])=>{
+      const id=op.key+'-'+key;
+      return '<section><h3>'+label+'</h3>'+
+        (key==='tobe'?'<details><summary>Открыть черновик после старта</summary><p>'+op.draft+'</p></details>':'')+
+        '<div class="control"><button type="button" data-start="'+id+'">Старт</button>'+
+        '<button type="button" data-stop="'+id+'" disabled>Пауза</button><output class="elapsed" id="'+id+'-elapsed">00:00</output>'+
+        '<label>Активные минуты<input id="'+id+'" type="number" min="0" step="0.01"></label></div></section>';
+    }).join('')+'</div><div class="control"><label>Сколько таких операций в месяц<input id="'+op.key+
+    '-volume" type="number" min="0" step="1" placeholder="По желанию"></label></div>';
+  $('operations').appendChild(el);
+}
+document.querySelectorAll('input').forEach(input=>{
+  if(Object.hasOwn(saved,input.id))input.value=saved[input.id];
+  input.addEventListener('input',()=>{
+    if(Object.hasOwn(entries,input.id))delete entries[input.id];
+    update();
+  });
+});
+document.querySelectorAll('[data-start]').forEach(btn=>btn.addEventListener('click',()=>{
+  if(running)return;
+  running={id:btn.dataset.start, started:performance.now()};
+  switchButtons();showClock();
+}));
+document.querySelectorAll('[data-stop]').forEach(btn=>btn.addEventListener('click',()=>{
+  if(running?.id!==btn.dataset.stop)return;
+  const id=running.id;
+  entries[id]=milliseconds(id);
+  $(id).value=(entries[id]/60000).toFixed(2);
+  running=null;
+  switchButtons();showClock();update();
+}));
+function milliseconds(id){
+  const prior=entries[id]??(getNum(id)||0)*60000;
+  return prior+(running?.id===id?performance.now()-running.started:0);
+}
+function showClock(){
+  if(!running)return;
+  const seconds=Math.floor(milliseconds(running.id)/1000);
+  $(running.id+'-elapsed').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+}
+function switchButtons(){
+  document.querySelectorAll('[data-start]').forEach(b=>{b.disabled=Boolean(running);b.textContent=entries[b.dataset.start]?'Продолжить':'Старт';});
+  document.querySelectorAll('[data-stop]').forEach(b=>{b.disabled=running?.id!==b.dataset.stop;});
+}
+function snapshot(){
+  const live=getNum('live-minutes');
+  const experts=getNum('live-experts');
+  const rows=OPERATIONS.map(op=>({
+    stage:op.key, asis_minutes:getNum(op.key+'-asis'), tobe_minutes:getNum(op.key+'-tobe'), monthly_count:getNum(op.key+'-volume')
+  }));
+  if(experts===null||rows.some(r=>r.asis_minutes===null||r.tobe_minutes===null))return null;
+  return {schema:1,scenario:'controlled_replay',created_at:new Date().toISOString(),
+    interview_minutes:live??60,interview_duration_source:live===null?'n8n_planned_slot':'observed',
+    experts_per_interview:experts,monthly_intakes:getNum('monthly-intakes'),rows};
+}
+function summarize(data){
+  const prep=data.rows.find(r=>r.stage==='interview_prep');
+  const live=data.interview_minutes*data.experts_per_interview;
+  const activeBefore=data.rows.reduce((sum,r)=>sum+r.asis_minutes,live);
+  const activeAfter=data.rows.reduce((sum,r)=>sum+r.tobe_minutes,live);
+  const month=data.rows.every(r=>r.monthly_count!==null);
+  const monthly=k=>data.rows.reduce((sum,r)=>sum+r[k]*r.monthly_count,live*prep.monthly_count)/60;
+  return {activeBefore,activeAfter,monthlyBefore:month?monthly('asis_minutes'):null,monthlyAfter:month?monthly('tobe_minutes'):null};
+}
+function update(){
+  const cache=Object.fromEntries([...document.querySelectorAll('input')].map(e=>[e.id,e.value]));
+  try{localStorage.setItem(STORE,JSON.stringify(cache));}catch{}
+  const data=snapshot();
+  for(const id of ['copy','save'])$(id).disabled=!data||Boolean(running);
+  if(!data){
+    const n=OPERATIONS.flatMap(op=>modes.map(([key])=>getNum(op.key+'-'+key))).filter(x=>x!==null).length;
+    $('results').textContent='Заполнено '+n+' из 8 измерений.';
+    return;
+  }
+  const t=summarize(data);
+  const basis=data.interview_duration_source==='observed'?'факт звонка':'плановый слот звонка';
+  $('results').innerHTML='<strong>Один полный тестовый маршрут</strong><p>'+fmt.format(t.activeBefore)+' → '+
+    fmt.format(t.activeAfter)+' чел.-мин. · Разница '+fmt.format(t.activeBefore-t.activeAfter)+' чел.-мин. · '+basis+'.</p>'+
+    (t.monthlyBefore!==null?'<p><strong>Месячная оценка</strong> · '+fmt.format(t.monthlyBefore)+' → '+fmt.format(t.monthlyAfter)+
+    ' чел.-ч. · Разница '+fmt.format(t.monthlyBefore-t.monthlyAfter)+' чел.-ч.</p>':'<p>Для прогноза на месяц заполните число операций.</p>');
+}
+$('save').addEventListener('click',()=>{
+  const data=snapshot();if(!data)return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download='late-stage-timing-result.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
+$('copy').addEventListener('click',()=>{
+  const data=snapshot();if(!data)return;
+  $('report').hidden=false;
+  $('report').textContent=data.rows.map((r,i)=>OPERATIONS[i].title+' — '+fmt.format(r.asis_minutes)+' → '+
+    fmt.format(r.tobe_minutes)+' мин; объём в месяц '+(r.monthly_count??'не указан')).join('\n')+
+    '\nСамо интервью — '+data.interview_minutes+' мин × '+data.experts_per_interview+
+    ' эксперт(ов) ('+(data.interview_duration_source==='observed'?'факт':'план')+').'+
+    '\nНовых карточек в этом месяце — '+(data.monthly_intakes??'не указано')+'.';
+});
+setInterval(showClock,250);
+update();
+</script>
+</body>
+</html>
